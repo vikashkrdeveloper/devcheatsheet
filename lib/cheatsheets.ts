@@ -756,3 +756,158 @@ export const cheatsheets: CheatSheet[] = [
     ],
   },
 ];
+
+// ─── DOCKER COMMUNICATION GUIDE ───────────────────────────────────
+export interface DockerCommunicationExample {
+  title: string;
+  desc: string;
+  steps: {
+    step: string;
+    cmd: string;
+    explain: string;
+  }[];
+  compose: string;
+}
+
+export const dockerCommunicationExamples: DockerCommunicationExample[] = [
+  {
+    title: "phpMyAdmin + MySQL",
+    desc: "Two containers on same network — phpMyAdmin talks to MySQL using container name as hostname",
+    steps: [
+      {
+        step: "1. Network banao",
+        cmd: "docker network create db-network",
+        explain: "Custom bridge network — dono containers isme rahenge"
+      },
+      {
+        step: "2. MySQL start karo",
+        cmd: "docker run -d --name mysql-dev --network db-network --user 1000:1000 -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=devdb -p 3306:3306 -v mysql-data:/var/lib/mysql mysql:8",
+        explain: "Container name 'mysql-dev' = hostname jo phpMyAdmin use karega"
+      },
+      {
+        step: "3. phpMyAdmin start karo",
+        cmd: "docker run -d --name phpmyadmin --network db-network -e PMA_HOST=mysql-dev -e PMA_PORT=3306 -p 8081:80 phpmyadmin:latest",
+        explain: "PMA_HOST=mysql-dev — yahi container name DNS ki tarah kaam karta hai"
+      },
+      {
+        step: "4. Verify connection",
+        cmd: "docker exec phpmyadmin ping mysql-dev",
+        explain: "Same network pe containers naam se ping kar sakte hain"
+      }
+    ],
+    compose: `version: '3.8'
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: mysql-dev
+    restart: unless-stopped
+    user: "1000:1000"
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: devdb
+    volumes:
+      - mysql-data:/var/lib/mysql
+    networks:
+      - db-network
+
+  phpmyadmin:
+    image: phpmyadmin:latest
+    container_name: phpmyadmin
+    restart: unless-stopped
+    ports:
+      - "8081:80"
+    environment:
+      PMA_HOST: mysql       # ← mysql service ka naam
+      PMA_PORT: 3306
+      PMA_USER: root
+      PMA_PASSWORD: root
+    depends_on:
+      - mysql
+    networks:
+      - db-network
+
+volumes:
+  mysql-data:
+
+networks:
+  db-network:
+    driver: bridge`
+  },
+  {
+    title: "Node.js API + MongoDB",
+    desc: "MERN backend container connects to MongoDB container via service name",
+    steps: [
+      {
+        step: "1. Network",
+        cmd: "docker network create mern-network",
+        explain: "Isolated network for MERN stack"
+      },
+      {
+        step: "2. MongoDB",
+        cmd: "docker run -d --name mongodb --network mern-network -v mongo-data:/data/db mongo:7",
+        explain: "Container name 'mongodb' = hostname"
+      },
+      {
+        step: "3. Node API",
+        cmd: "docker run -d --name api --network mern-network -e MONGO_URI=mongodb://mongodb:27017/devdb -p 5000:5000 myapi:latest",
+        explain: "MONGO_URI mein 'mongodb' = container name as hostname — localhost nahi!"
+      }
+    ],
+    compose: `version: '3.8'
+
+services:
+  mongodb:
+    image: mongo:7
+    container_name: mongodb
+    volumes:
+      - mongo-data:/data/db
+    networks:
+      - mern-network
+
+  api:
+    build: ./backend
+    container_name: api
+    ports:
+      - "5000:5000"
+    environment:
+      MONGO_URI: mongodb://mongodb:27017/devdb
+      # ↑ 'mongodb' = service name above, not localhost!
+    depends_on:
+      - mongodb
+    networks:
+      - mern-network
+
+volumes:
+  mongo-data:
+
+networks:
+  mern-network:`
+  }
+];
+
+export interface LightweightImage {
+  use: string;
+  heavy: string;
+  heavySize: string;
+  light: string;
+  lightSize: string;
+  cmd: string;
+  note: string;
+}
+
+export const lightweightImages: LightweightImage[] = [
+  { use: "Node.js", heavy: "node:20", heavySize: "~1.1GB", light: "node:20-alpine", lightSize: "~130MB", cmd: "FROM node:20-alpine", note: "Alpine = musl libc, bare minimum. Production ke liye best." },
+  { use: "Node.js (secure)", heavy: "node:20-alpine", heavySize: "~130MB", light: "node:20-slim", lightSize: "~220MB", note: "Slim = Debian-based, native modules ke liye better", cmd: "FROM node:20-slim" },
+  { use: "Python", heavy: "python:3.12", heavySize: "~1.0GB", light: "python:3.12-alpine", lightSize: "~55MB", cmd: "FROM python:3.12-alpine", note: "Alpine pe C extensions compile nahi hoti — slim prefer karo" },
+  { use: "MySQL", heavy: "mysql:8", heavySize: "~600MB", light: "mysql:8.0", lightSize: "~600MB", cmd: "docker run mysql:8.0", note: "MySQL ka koi official alpine nahi — MariaDB alpine use karo" },
+  { use: "MySQL alternative", heavy: "mysql:8", heavySize: "~600MB", light: "mariadb:11-lts", lightSize: "~380MB", cmd: "docker run mariadb:11-lts", note: "MySQL compatible, 40% lighter. phpMyAdmin ke saath works." },
+  { use: "MongoDB", heavy: "mongo:7", heavySize: "~750MB", light: "mongo:7.0", lightSize: "~750MB", cmd: "docker run mongo:7.0", note: "No alpine. Use --wiredTigerCacheSizeGB 0.25 to reduce RAM" },
+  { use: "Nginx", heavy: "nginx:latest", heavySize: "~190MB", light: "nginx:alpine", lightSize: "~42MB", cmd: "FROM nginx:alpine", note: "75% smaller. Production reverse proxy ke liye use karo." },
+  { use: "Redis", heavy: "redis:7", heavySize: "~130MB", light: "redis:7-alpine", lightSize: "~30MB", cmd: "docker run redis:7-alpine", note: "Session/cache ke liye — alpine perfectly fine hai" },
+  { use: "phpMyAdmin", heavy: "phpmyadmin:latest", heavySize: "~500MB", light: "phpmyadmin:5-fpm-alpine", lightSize: "~85MB", cmd: "docker run phpmyadmin:5-fpm-alpine", note: "FPM alpine version — needs nginx frontend but 6x lighter" },
+  { use: "phpMyAdmin (easy)", heavy: "phpmyadmin:latest", heavySize: "~500MB", light: "phpmyadmin:5.2-apache", lightSize: "~500MB", cmd: "docker run phpmyadmin:5.2-apache", note: "Pin version instead of latest — predictable deploys" },
+  { use: "PostgreSQL", heavy: "postgres:16", heavySize: "~430MB", light: "postgres:16-alpine", lightSize: "~240MB", cmd: "docker run postgres:16-alpine", note: "45% smaller. Most reliable alpine DB image." },
+  { use: "Ubuntu base", heavy: "ubuntu:24.04", heavySize: "~80MB", light: "alpine:3.19", lightSize: "~8MB", cmd: "FROM alpine:3.19", note: "Scripts/tools ke liye. Alpine = 10x smaller than Ubuntu." },
+  { use: "Scratch (smallest)", heavy: "alpine:3.19", heavySize: "~8MB", light: "scratch", lightSize: "0MB", cmd: "FROM scratch", note: "Go binary ke liye only — no shell, no OS at all.", },
+];
